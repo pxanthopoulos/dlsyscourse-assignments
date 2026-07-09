@@ -1,0 +1,9 @@
+# Deep Learning Systems Assignments
+
+My solutions to the assignments from [Deep Learning Systems](https://dlsyscourse.org/) (CMU), a course on building a deep learning library (`needle`) from scratch: autodiff, optimizers, GPU-accelerated ops, and architectures like CNNs, RNNs, and transformers.
+
+## Structure
+
+Each `hwN/` folder holds that assignment's starter repo, merged in via `git subtree`, so the original course history is preserved and my solution sits on top as its own commit(s).
+
+- [hw0](hw0/) — softmax regression, a simple neural network, and a C++ backend extension
