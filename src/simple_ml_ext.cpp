@@ -33,7 +33,45 @@ void softmax_regression_epoch_cpp(const float *X, const unsigned char *y,
      */
 
     /// BEGIN YOUR CODE
+    for (size_t i = 0; i < m; i += batch) {
+        size_t current_batch_size = std::min(batch, m - i);
 
+        // Logits + exponentiate
+        float *logits;
+        logits = (float *)malloc(current_batch_size * k * sizeof(float));
+        for (size_t ii = 0; ii < current_batch_size; ++ii) {
+            for (size_t jj = 0; jj < k; ++jj) {
+                logits[ii * k + jj] = 0.0f;
+                for (size_t d = 0; d < n; ++d) {
+                    logits[ii * k + jj] += X[(i + ii) * n + d] * theta[d * k + jj];
+                }
+                logits[ii * k + jj] = std::exp(logits[ii * k + jj]);
+            }
+        }
+
+        // Normalize + subtract 1 for the correct class
+        for (size_t ii = 0; ii < current_batch_size; ++ii) {
+            float sum_exp = 0.0f;
+            for (size_t jj = 0; jj < k; ++jj) {
+                sum_exp += logits[ii * k + jj];
+            }
+            for (size_t jj = 0; jj < k; ++jj) {
+                logits[ii * k + jj] /= sum_exp;
+            }
+            logits[ii * k + y[i + ii]] -= 1.0f;
+        }
+
+        // Compute gradient and update theta
+        for (size_t d = 0; d < n; ++d) {
+            for (size_t jj = 0; jj < k; ++jj) {
+                float grad_sum = 0.0f;
+                for (size_t ii = 0; ii < current_batch_size; ++ii) {
+                    grad_sum += X[(i + ii) * n + d] * logits[ii * k + jj];
+                }
+                theta[d * k + jj] -= lr * grad_sum / current_batch_size;
+            }
+        }
+    }
     /// END YOUR CODE
 }
 

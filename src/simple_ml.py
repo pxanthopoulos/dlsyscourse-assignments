@@ -20,7 +20,7 @@ def add(x, y):
         Sum of x + y
     """
     ### BEGIN YOUR CODE
-    pass
+    return x + y
     ### END YOUR CODE
 
 
@@ -48,7 +48,14 @@ def parse_mnist(image_filename, label_filename):
                 for MNIST will contain the values 0-9.
     """
     ### BEGIN YOUR CODE
-    pass
+    with gzip.open(image_filename, 'rb') as f:
+        magic, num, rows, cols = struct.unpack(">IIII", f.read(16))
+        X = np.frombuffer(f.read(), dtype=np.uint8).reshape(num, rows * cols)
+        X = X.astype(np.float32) / 255.0
+    with gzip.open(label_filename, 'rb') as f:
+        magic, num = struct.unpack(">II", f.read(8))
+        y = np.frombuffer(f.read(), dtype=np.uint8)
+    return X, y
     ### END YOUR CODE
 
 
@@ -68,7 +75,7 @@ def softmax_loss(Z, y):
         Average softmax loss over the sample.
     """
     ### BEGIN YOUR CODE
-    pass
+    return np.mean(np.log(np.sum(np.exp(Z), axis=1)) - Z[np.arange(Z.shape[0]), y])
     ### END YOUR CODE
 
 
@@ -91,7 +98,14 @@ def softmax_regression_epoch(X, y, theta, lr = 0.1, batch=100):
         None
     """
     ### BEGIN YOUR CODE
-    pass
+    for i in range(0, X.shape[0], batch):
+        X_batch = X[i:i+batch]
+        y_batch = y[i:i+batch]
+        exp_Z = np.exp(X_batch @ theta)
+        softmax = exp_Z / np.sum(exp_Z, axis=1, keepdims=True)
+        softmax[np.arange(len(y_batch)), y_batch] -= 1
+        grad = X_batch.T @ softmax / len(y_batch)
+        theta -= lr * grad
     ### END YOUR CODE
 
 
@@ -118,7 +132,23 @@ def nn_epoch(X, y, W1, W2, lr = 0.1, batch=100):
         None
     """
     ### BEGIN YOUR CODE
-    pass
+    for i in range(0, X.shape[0], batch):
+        X_batch = X[i:i+batch]
+        y_batch = y[i:i+batch]
+        
+        # Forward
+        Z1 = np.maximum(X_batch @ W1, 0)
+        tmp1 = np.exp(Z1 @ W2)
+        G2 = tmp1 / np.sum(tmp1, axis=1, keepdims=True)
+        G2[np.arange(len(y_batch)), y_batch] -= 1
+        G1 = (Z1 > 0) * (G2 @ W2.T)
+
+        # Backward
+        grad_W1 = (1 / len(y_batch)) * X_batch.T @ G1
+        grad_W2 = (1 / len(y_batch)) * Z1.T @ G2
+
+        W1 -= lr * grad_W1
+        W2 -= lr * grad_W2
     ### END YOUR CODE
 
 
@@ -171,7 +201,10 @@ if __name__ == "__main__":
                              "data/t10k-labels-idx1-ubyte.gz")
 
     print("Training softmax regression")
-    train_softmax(X_tr, y_tr, X_te, y_te, epochs=10, lr = 0.1)
+    train_softmax(X_tr, y_tr, X_te, y_te, epochs=10, lr = 0.2, batch=100)
 
-    print("\nTraining two layer neural network w/ 100 hidden units")
-    train_nn(X_tr, y_tr, X_te, y_te, hidden_dim=100, epochs=20, lr = 0.2)
+    print("\nTraining two layer neural network w/ 400 hidden units")
+    train_nn(X_tr, y_tr, X_te, y_te, hidden_dim=400, epochs=20, lr = 0.2)
+
+    print("\nTraining softmax regression in C++")
+    train_softmax(X_tr, y_tr, X_te, y_te, epochs=10, lr = 0.2, batch=100, cpp=True)
