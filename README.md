@@ -7,3 +7,4 @@ My solutions to the assignments from [Deep Learning Systems](https://dlsyscourse
 Each `hwN/` folder holds that assignment's starter repo, merged in via `git subtree`, so the original course history is preserved and my solution sits on top as its own commit(s).
 
 - [hw0](hw0/) — softmax regression, a simple neural network, and a C++ backend extension
+- [hw1](hw1/) — reverse-mode automatic differentiation
