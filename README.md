@@ -8,3 +8,4 @@ Each `hwN/` folder holds that assignment's starter repo, merged in via `git subt
 
 - [hw0](hw0/) — softmax regression, a simple neural network, and a C++ backend extension
 - [hw1](hw1/) — reverse-mode automatic differentiation
+- [hw2](hw2/) — neural network library: init, modules, optimizers, data loading, and an MLP ResNet
