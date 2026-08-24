@@ -1,5 +1,6 @@
 import math
 import operator
+import builtins
 from functools import reduce
 from typing import Any, Callable, Iterable, Union
 
@@ -262,7 +263,11 @@ class NDArray:
         """
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if prod(new_shape) != prod(self.shape):
+            raise ValueError("Product of new shape must equal product of current shape.")
+        if not self.is_compact():
+            raise ValueError("Array must be compact to reshape.")
+        return self.as_strided(new_shape, self.compact_strides(new_shape))
         ### END YOUR SOLUTION
 
     def permute(self, new_axes: tuple[int, ...]) -> "NDArray":
@@ -275,7 +280,7 @@ class NDArray:
         Like reshape, this operation should not copy memory, but achieves the
         permuting by just adjusting the shape/strides of the array.  That is,
         it returns a new array that has the dimensions permuted as desired, but
-        which points to the same memroy as the original array.
+        which points to the same memory as the original array.
 
         Args:
             new_axes (tuple): permuation order of the dimensions
@@ -287,7 +292,9 @@ class NDArray:
         """
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        shape = tuple(self.shape[i] for i in new_axes)
+        strides = tuple(self.strides[i] for i in new_axes)
+        return self.as_strided(shape, strides)
         ### END YOUR SOLUTION
 
     def broadcast_to(self, new_shape: tuple[int, ...]) -> "NDArray":
@@ -311,7 +318,13 @@ class NDArray:
         """
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        assert len(new_shape) == len(self.shape), "New shape must have the same number of dimensions as the original shape."
+        new_strides = []
+        for i in range(len(new_shape)):
+            if self.shape[i] != 1 and new_shape[i] != self.shape[i]:
+                raise AssertionError(f"Cannot broadcast dimension {i} from size {self.shape[i]} to size {new_shape[i]}.")
+            new_strides.append(0 if self.shape[i] == 1 else self.strides[i])
+        return self.as_strided(new_shape, tuple(new_strides))
         ### END YOUR SOLUTION]
 
     ### Get and set elements
@@ -378,7 +391,10 @@ class NDArray:
         assert len(slices) == self.ndim, "Need indexes equal to number of dimensions"
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        new_offset = self._offset + builtins.sum(s.start * self.strides[i] for i, s in enumerate(slices))
+        new_shape = tuple((s.stop - s.start + (s.step - 1)) // s.step for i, s in enumerate(slices))
+        new_strides = tuple(self.strides[i] * s.step for i, s in enumerate(slices))
+        return NDArray.make(new_shape, strides=new_strides, device=self.device, handle=self._handle, offset=new_offset)
         ### END YOUR SOLUTION
 
     def __setitem__(self, idxs: int | slice | tuple[int | slice, ...], other: Union["NDArray", float]) -> None:
