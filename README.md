@@ -10,3 +10,4 @@ Each `hwN/` folder holds that assignment's starter repo, merged in via `git subt
 - [hw1](hw1/) — reverse-mode automatic differentiation
 - [hw2](hw2/) — neural network library: init, modules, optimizers, data loading, and an MLP ResNet
 - [hw3](hw3/) — NDArray backend: CPU and CUDA kernels
+- [hw4](hw4/) — convolutions, RNNs/LSTMs, and training ResNet9/language models
