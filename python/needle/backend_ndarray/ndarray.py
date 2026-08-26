@@ -1,5 +1,6 @@
 import math
 import operator
+import builtins
 from functools import reduce
 from typing import Any, Callable, Iterable, Union
 
@@ -262,7 +263,11 @@ class NDArray:
         """
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if prod(new_shape) != prod(self.shape):
+            raise ValueError("Product of new shape must equal product of current shape.")
+        if not self.is_compact():
+            raise ValueError("Array must be compact to reshape.")
+        return self.as_strided(new_shape, self.compact_strides(new_shape))
         ### END YOUR SOLUTION
 
     def permute(self, new_axes: tuple[int, ...]) -> "NDArray":
@@ -287,7 +292,9 @@ class NDArray:
         """
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        shape = tuple(self.shape[i] for i in new_axes)
+        strides = tuple(self.strides[i] for i in new_axes)
+        return self.as_strided(shape, strides)
         ### END YOUR SOLUTION
 
     def broadcast_to(self, new_shape: tuple[int, ...]) -> "NDArray":
@@ -311,7 +318,13 @@ class NDArray:
         """
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        assert len(new_shape) == len(self.shape), "New shape must have the same number of dimensions as the original shape."
+        new_strides = []
+        for i in range(len(new_shape)):
+            if self.shape[i] != 1 and new_shape[i] != self.shape[i]:
+                raise AssertionError(f"Cannot broadcast dimension {i} from size {self.shape[i]} to size {new_shape[i]}.")
+            new_strides.append(0 if self.shape[i] == 1 else self.strides[i])
+        return self.as_strided(new_shape, tuple(new_strides))
         ### END YOUR SOLUTION]
 
     ### Get and set elements
@@ -378,7 +391,10 @@ class NDArray:
         assert len(slices) == self.ndim, "Need indexes equal to number of dimensions"
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        new_offset = self._offset + builtins.sum(s.start * self.strides[i] for i, s in enumerate(slices))
+        new_shape = tuple((s.stop - s.start + (s.step - 1)) // s.step for i, s in enumerate(slices))
+        new_strides = tuple(self.strides[i] * s.step for i, s in enumerate(slices))
+        return NDArray.make(new_shape, strides=new_strides, device=self.device, handle=self._handle, offset=new_offset)
         ### END YOUR SOLUTION
 
     def __setitem__(self, idxs: int | slice | tuple[int | slice, ...], other: Union["NDArray", float]) -> None:
@@ -553,26 +569,22 @@ class NDArray:
     ### Reductions, i.e., sum/max over all element or over given axis
     def reduce_view_out(self, axis: int | tuple[int, ...] | list[int] | None, keepdims: bool = False) -> tuple["NDArray", "NDArray"]:
         """ Return a view to the array set up for reduction functions and output array. """
-        if isinstance(axis, tuple) and not axis:
-            raise ValueError("Empty axis in reduce")
-
         if axis is None:
             view = self.compact().reshape((1,) * (self.ndim - 1) + (prod(self.shape),))
-            #out = NDArray.make((1,) * self.ndim, device=self.device)
-            out = NDArray.make((1,), device=self.device)
+            if keepdims:
+                out = NDArray.make((1,) * self.ndim, device=self.device)
+            else:
+                out = NDArray.make((), device=self.device)
 
         else:
-            if isinstance(axis, (tuple, list)):
-                assert len(axis) == 1, "Only support reduction over a single axis"
-                axis = axis[0]
-
-            view = self.permute(
-                tuple([a for a in range(self.ndim) if a != axis]) + (axis,)
-            )
+            axes = axis if isinstance(axis, tuple) else tuple(axis) if isinstance(axis, list) else (axis,)
+            keep = tuple(i for i in range(self.ndim) if i not in axes)
+            new_shape = tuple(self.shape[i] for i in keep) + (prod(self.shape[i] for i in axes),)
+            view = self.permute(keep + axes).compact().reshape(new_shape)
             out = NDArray.make(
-                tuple([1 if i == axis else s for i, s in enumerate(self.shape)])
+                tuple([1 if i in axes else s for i, s in enumerate(self.shape)])
                 if keepdims else
-                tuple([s for i, s in enumerate(self.shape) if i != axis]),
+                tuple([s for i, s in enumerate(self.shape) if i not in axes]),
                 device=self.device,
             )
         return view, out
@@ -593,7 +605,9 @@ class NDArray:
         Note: compact() before returning.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        offset = builtins.sum((self.shape[axis] - 1) * self.strides[axis] for axis in axes)
+        new_strides = tuple(-stride if i in axes else stride for i, stride in enumerate(self.strides))
+        return NDArray.make(self.shape, strides=new_strides, device=self.device, handle=self._handle, offset=self._offset + offset).compact()
         ### END YOUR SOLUTION
 
     def pad(self, axes: tuple[tuple[int, int], ...]) -> "NDArray":
@@ -603,7 +617,12 @@ class NDArray:
         axes = ( (0, 0), (1, 1), (0, 0)) pads the middle axis with a 0 on the left and right side.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        new_shape = tuple(s + left + right for s, (left, right) in zip(self.shape, axes))
+        out = NDArray.make(new_shape, device=self.device)
+        out.fill(0)
+        idx = tuple(slice(left, left + s) for s, (left, _right) in zip(self.shape, axes))
+        out[idx] = self
+        return out
         ### END YOUR SOLUTION
 
 def array(a: Any, dtype: str = "float32", device: BackendDevice | None = None) -> NDArray:
@@ -649,6 +668,14 @@ def tanh(a: NDArray) -> NDArray:
 
 def sum(a: NDArray, axis: int | tuple[int] | list[int] | None = None, keepdims: bool = False) -> NDArray:
     return a.sum(axis=axis, keepdims=keepdims)
+
+
+def max(a: NDArray, axis: int | tuple[int] | list[int] | None = None, keepdims: bool = False) -> NDArray:
+    return a.max(axis=axis, keepdims=keepdims)
+
+
+def permute(array: NDArray, new_axes: tuple[int, ...]) -> NDArray:
+    return array.permute(new_axes)
 
 
 def flip(a: NDArray, axes: tuple[int, ...]) -> NDArray:

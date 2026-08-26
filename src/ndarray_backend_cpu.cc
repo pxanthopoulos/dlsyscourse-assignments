@@ -43,6 +43,44 @@ void Fill(AlignedArray* out, scalar_t val) {
   }
 }
 
+size_t IndexToOffset(const std::vector<int32_t>& index, const std::vector<int32_t>& strides) {
+  /**
+   * Convert a n-dimensional index into an offset into the underlying 1D array.
+   *
+   * Args:
+   *   index: n-dimensional index
+   *   strides: strides of each dimension
+   *
+   * Returns:
+   *   offset into the underlying 1D array
+   */
+  size_t offset = 0;
+  for (size_t i = 0; i < index.size(); i++) {
+    offset += index[i] * strides[i];
+  }
+  return offset;
+}
+
+void IncrementIndex(std::vector<int32_t>* index, const std::vector<int32_t>& shape) {
+  /**
+   * Increment an n-dimensional index (in-place) given the shape of the array.
+   *
+   * Args:
+   *   index: n-dimensional index to increment
+   *   shape: shape of the array
+   *
+   * Returns:
+   *   void (increment index in-place)
+   */
+  for (int i = shape.size() - 1; i >= 0; i--) {
+    (*index)[i]++;
+    if ((*index)[i] < shape[i]) {
+      break;
+    } else {
+      (*index)[i] = 0;
+    }
+  }
+}
 
 
 void Compact(const AlignedArray& a, AlignedArray* out, std::vector<int32_t> shape,
@@ -62,7 +100,13 @@ void Compact(const AlignedArray& a, AlignedArray* out, std::vector<int32_t> shap
    *  function will implement here, so we won't repeat this note.)
    */
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  std::vector<int32_t> index(shape.size(), 0);
+  for (size_t i = 0; i < out->size; i++) {
+    size_t a_index = IndexToOffset(index, strides) + offset;
+    out->ptr[i] = a.ptr[a_index];
+
+    IncrementIndex(&index, shape);
+  }
   /// END SOLUTION
 }
 
@@ -79,7 +123,13 @@ void EwiseSetitem(const AlignedArray& a, AlignedArray* out, std::vector<int32_t>
    *   offset: offset of the *out* array (not a, which has zero offset, being compact)
    */
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  std::vector<int32_t> index(shape.size(), 0);
+  for (size_t i = 0; i < a.size; i++) {
+    size_t out_index = IndexToOffset(index, strides) + offset;
+    out->ptr[out_index] = a.ptr[i];
+
+    IncrementIndex(&index, shape);
+  }
   /// END SOLUTION
 }
 
@@ -100,26 +150,49 @@ void ScalarSetitem(const size_t size, scalar_t val, AlignedArray* out, std::vect
    */
 
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  std::vector<int32_t> index(shape.size(), 0);
+  for (size_t i = 0; i < size; i++) {
+    size_t out_index = IndexToOffset(index, strides) + offset;
+    out->ptr[out_index] = val;
+
+    IncrementIndex(&index, shape);
+  }
   /// END SOLUTION
+}
+
+template <typename Op>
+void BinaryEwiseApply(const AlignedArray& a, const AlignedArray& b, AlignedArray* out, Op op) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = op(a.ptr[i], b.ptr[i]);
+  }
+}
+
+template <typename Op>
+void BinaryScalarApply(const AlignedArray& a, scalar_t val, AlignedArray* out, Op op) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = op(a.ptr[i], val);
+  }
+}
+
+template <typename Op>
+void UnaryApply(const AlignedArray& a, AlignedArray* out, Op op) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = op(a.ptr[i]);
+  }
 }
 
 void EwiseAdd(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
   /**
    * Set entries in out to be the sum of correspondings entires in a and b.
    */
-  for (size_t i = 0; i < a.size; i++) {
-    out->ptr[i] = a.ptr[i] + b.ptr[i];
-  }
+  BinaryEwiseApply(a, b, out, [](scalar_t x, scalar_t y) { return x + y; });
 }
 
 void ScalarAdd(const AlignedArray& a, scalar_t val, AlignedArray* out) {
   /**
    * Set entries in out to be the sum of corresponding entry in a plus the scalar val.
    */
-  for (size_t i = 0; i < a.size; i++) {
-    out->ptr[i] = a.ptr[i] + val;
-  }
+  BinaryScalarApply(a, val, out, [](scalar_t x, scalar_t y) { return x + y; });
 }
 
 
@@ -143,6 +216,104 @@ void ScalarAdd(const AlignedArray& a, scalar_t val, AlignedArray* out) {
  * signatures above.
  */
 
+void EwiseMul(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
+  /**
+   * Set entries in out to be the product of corresponding entries in a and b.
+   */
+  BinaryEwiseApply(a, b, out, [](scalar_t x, scalar_t y) { return x * y; });
+}
+
+void ScalarMul(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  /**
+   * Set entries in out to be the product of corresponding entry in a and the scalar val.
+   */
+  BinaryScalarApply(a, val, out, [](scalar_t x, scalar_t y) { return x * y; });
+}
+
+void EwiseDiv(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
+  /**
+   * Set entries in out to be the quotient of corresponding entries in a and b.
+   */
+  BinaryEwiseApply(a, b, out, [](scalar_t x, scalar_t y) { return x / y; });
+}
+
+void ScalarDiv(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  /**
+   * Set entries in out to be the quotient of corresponding entry in a and the scalar val.
+   */
+  BinaryScalarApply(a, val, out, [](scalar_t x, scalar_t y) { return x / y; });
+}
+
+void ScalarPower(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  /**
+   * Set entries in out to be the corresponding entry in a raised to the power val.
+   */
+  BinaryScalarApply(a, val, out, [](scalar_t x, scalar_t y) { return std::pow(x, y); });
+}
+
+void EwiseMaximum(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
+  /**
+   * Set entries in out to be the maximum of corresponding entries in a and b.
+   */
+  BinaryEwiseApply(a, b, out, [](scalar_t x, scalar_t y) { return std::max(x, y); });
+}
+
+void ScalarMaximum(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  /**
+   * Set entries in out to be the maximum of corresponding entry in a and the scalar val.
+   */
+  BinaryScalarApply(a, val, out, [](scalar_t x, scalar_t y) { return std::max(x, y); });
+}
+
+void EwiseEq(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
+  /**
+   * Set entries in out to be 1.0 if corresponding entries in a and b are equal, else 0.0.
+   */
+  BinaryEwiseApply(a, b, out, [](scalar_t x, scalar_t y) { return static_cast<scalar_t>(x == y); });
+}
+
+void ScalarEq(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  /**
+   * Set entries in out to be 1.0 if corresponding entry in a equals the scalar val, else 0.0.
+   */
+  BinaryScalarApply(a, val, out, [](scalar_t x, scalar_t y) { return static_cast<scalar_t>(x == y); });
+}
+
+void EwiseGe(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
+  /**
+   * Set entries in out to be 1.0 if corresponding entry in a is >= corresponding entry in b, else 0.0.
+   */
+  BinaryEwiseApply(a, b, out, [](scalar_t x, scalar_t y) { return static_cast<scalar_t>(x >= y); });
+}
+
+void ScalarGe(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  /**
+   * Set entries in out to be 1.0 if corresponding entry in a is >= the scalar val, else 0.0.
+   */
+  BinaryScalarApply(a, val, out, [](scalar_t x, scalar_t y) { return static_cast<scalar_t>(x >= y); });
+}
+
+void EwiseLog(const AlignedArray& a, AlignedArray* out) {
+  /**
+   * Set entries in out to be the natural log of corresponding entries in a.
+   */
+  UnaryApply(a, out, [](scalar_t x) { return std::log(x); });
+}
+
+void EwiseExp(const AlignedArray& a, AlignedArray* out) {
+  /**
+   * Set entries in out to be e raised to the corresponding entries in a.
+   */
+  UnaryApply(a, out, [](scalar_t x) { return std::exp(x); });
+}
+
+void EwiseTanh(const AlignedArray& a, AlignedArray* out) {
+  /**
+   * Set entries in out to be the hyperbolic tangent of corresponding entries in a.
+   */
+  UnaryApply(a, out, [](scalar_t x) { return std::tanh(x); });
+}
+
 
 void Matmul(const AlignedArray& a, const AlignedArray& b, AlignedArray* out, uint32_t m, uint32_t n,
             uint32_t p) {
@@ -160,7 +331,15 @@ void Matmul(const AlignedArray& a, const AlignedArray& b, AlignedArray* out, uin
    */
 
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  for (uint32_t i = 0; i < m; i++) {
+    for (uint32_t j = 0; j < p; j++) {
+      scalar_t sum = 0.0;
+      for (uint32_t k = 0; k < n; k++) {
+        sum += a.ptr[i * n + k] * b.ptr[k * p + j];
+      }
+      out->ptr[i * p + j] = sum;
+    }
+  }
   /// END SOLUTION
 }
 
@@ -190,7 +369,15 @@ inline void AlignedDot(const float* __restrict__ a,
   out = (float*)__builtin_assume_aligned(out, TILE * ELEM_SIZE);
 
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  for (size_t i = 0; i < TILE; i++) {
+    for (size_t j = 0; j < TILE; j++) {
+      float sum = 0.0;
+      for (size_t k = 0; k < TILE; k++) {
+        sum += a[i * TILE + k] * b[k * TILE + j];
+      }
+      out[i * TILE + j] += sum;
+    }
+  }
   /// END SOLUTION
 }
 
@@ -216,8 +403,28 @@ void MatmulTiled(const AlignedArray& a, const AlignedArray& b, AlignedArray* out
    *
    */
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  Fill(out, 0.0);
+  for (uint32_t i = 0; i < m / TILE; i++) {
+    for (uint32_t j = 0; j < p / TILE; j++) {
+      for (uint32_t k = 0; k < n / TILE; k++) {
+        AlignedDot(a.ptr + (i * n / TILE + k) * TILE * TILE,
+                   b.ptr + (k * p / TILE + j) * TILE * TILE,
+                   out->ptr + (i * p / TILE + j) * TILE * TILE);
+      }
+    }
+  }
   /// END SOLUTION
+}
+
+template <typename Op>
+void ReduceApply(const AlignedArray& a, AlignedArray* out, size_t reduce_size, Op op, scalar_t init_val) {
+  for (size_t i = 0; i < out->size; i++) {
+    scalar_t result = init_val;
+    for (size_t j = 0; j < reduce_size; j++) {
+      result = op(result, a.ptr[i * reduce_size + j]);
+    }
+    out->ptr[i] = result;
+  }
 }
 
 void ReduceMax(const AlignedArray& a, AlignedArray* out, size_t reduce_size) {
@@ -231,7 +438,7 @@ void ReduceMax(const AlignedArray& a, AlignedArray* out, size_t reduce_size) {
    */
 
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  ReduceApply(a, out, reduce_size, [](scalar_t a, scalar_t b) { return std::max(a, b); }, -INFINITY);
   /// END SOLUTION
 }
 
@@ -246,7 +453,7 @@ void ReduceSum(const AlignedArray& a, AlignedArray* out, size_t reduce_size) {
    */
 
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  ReduceApply(a, out, reduce_size, [](scalar_t a, scalar_t b) { return a + b; }, 0.0);
   /// END SOLUTION
 }
 
