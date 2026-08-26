@@ -195,7 +195,7 @@ class LayerNorm1d(Module):
         mean = (x.sum(axes=(1,)) / x.shape[1]).reshape((x.shape[0], 1)).broadcast_to(x.shape)
         var = (((x - mean) ** 2).sum(axes=(1,)) / x.shape[1]).reshape((x.shape[0], 1)).broadcast_to(x.shape)
         x_normalized = (x - mean) / (var + self.eps) ** 0.5
-        return x_normalized * self.weight.broadcast_to(x.shape) + self.bias.broadcast_to(x.shape)
+        return x_normalized * self.weight.reshape((1, self.dim)).broadcast_to(x.shape) + self.bias.reshape((1, self.dim)).broadcast_to(x.shape)
         ### END YOUR SOLUTION
 
 
